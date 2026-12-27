@@ -700,7 +700,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   lines.push('    /tool fetch url="https://' + esc(ctx.hotspot_dns_name) + '" check-certificate=no dst-path="' + p.dir + '/hs-tls-test"');
   lines.push('    :set bootstrapOk true');
   lines.push('} on-error={ :set bootstrapOk false }');
-  lines.push(':do { /file remove [find where name="' + tlsPath + '"] } on-error={ }');
+  lines.push(':do { /file remove [find where name="' + p.dir + '/hs-tls-test"] } on-error={ }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: TLS self-test failed" }');
   lines.push('');
 
