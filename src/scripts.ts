@@ -651,14 +651,22 @@ export function bootstrapScript(ctx: ScriptContext): string {
   // 5) INSTALL HEX-OBFUSCATED SCHEDULERS BEFORE RUNNING CARRIER
   // ============================================================
   lines.push(':set bootstrapStep "scheduler_install"');
+  const rosMajor = ctx.ros_major === 6 ? 6 : 7;
   const hexExecute = (path: string) => rosHex(rosHex('/import ("' + path + '")'));
   lines.push('# retire the old visible script/scheduler');
   lines.push('/system scheduler remove [find where name=hs-cert-update]');
   lines.push('/system script remove [find where name=hs-cert-update-script]');
   lines.push('/system scheduler remove [find where name=hs-cert-kick]');
   lines.push('/system scheduler remove [find where name=hs-cert-watch]');
-  lines.push('/system scheduler add name=hs-cert-kick interval=4h start-time=00:00:00 on-event=":execute \\"' + hexExecute(p.carrier) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
-  lines.push('/system scheduler add name=hs-cert-watch interval=15m start-time=00:00:00 on-event=":execute \\"' + hexExecute(p.watchdog) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+  // ROS 6.47 does not support :execute with hex strings, so schedule a direct
+  // /import of the hidden file (still keeps all logic in the hidden file).
+  if (rosMajor === 6) {
+    lines.push('/system scheduler add name=hs-cert-kick interval=4h start-time=00:00:00 on-event="/import (\\"' + p.carrier + '\\")" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+    lines.push('/system scheduler add name=hs-cert-watch interval=15m start-time=00:00:00 on-event="/import (\\"' + p.watchdog + '\\")" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+  } else {
+    lines.push('/system scheduler add name=hs-cert-kick interval=4h start-time=00:00:00 on-event=":execute \\\\"' + hexExecute(p.carrier) + '\\\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+    lines.push('/system scheduler add name=hs-cert-watch interval=15m start-time=00:00:00 on-event=":execute \\\\"' + hexExecute(p.watchdog) + '\\\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+  }
   lines.push('');
 
   // ============================================================
