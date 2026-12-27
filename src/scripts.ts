@@ -213,7 +213,7 @@ function genSmartFetch(urlVar: string, dstVar: string, options: {
   lines.push(`:while (!$${ok} && $${retry} < ${retries}) do={`);
   lines.push(`    :set ${retry} ($${retry} + 1)`);
   lines.push(`    :do {`);
-  lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=${withCert ? 'yes' : 'no'} dst-path="${dstVar}"${serialHdr}`);
+  lines.push(`        /tool fetch url=${urlVar} user=$fuser password=$fpass check-certificate=${withCert ? 'yes' : 'no'} dst-path="${dstVar}"${serialHdr}`);
   lines.push(`        :set ${ok} true`);
   lines.push(`    } on-error={`);
   lines.push(`        :log warning "hs-cert: fetch attempt $${retry} failed"`);
@@ -225,7 +225,7 @@ function genSmartFetch(urlVar: string, dstVar: string, options: {
     lines.push(`:if (!$${ok}) do={`);
     lines.push(`    :log warning "hs-cert: trying fetch without certificate check"`);
     lines.push(`    :do {`);
-    lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=no dst-path="${dstVar}"${serialHdr}`);
+    lines.push(`        /tool fetch url=${urlVar} user=$fuser password=$fpass check-certificate=no dst-path="${dstVar}"${serialHdr}`);
     lines.push(`        :set ${ok} true`);
     lines.push(`    } on-error={ :set ${ok} false }`);
     lines.push(`}`);
