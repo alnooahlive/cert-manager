@@ -571,7 +571,11 @@ export function bootstrapScript(ctx: ScriptContext): string {
   const lines: string[] = [];
   lines.push('{ # ===== hs-cert bootstrap (kora-style) | router=' + esc(ctx.router_name) + ' | v' + (ctx.template_version || '1') + ' =====');
   lines.push('');
-
+  // Self-contained context (headerLines is not used here).
+  lines.push(':local base "' + esc(base) + '"');
+  lines.push(':local fuser "' + esc(ctx.agent_user) + '"');
+  lines.push(':local fpass "' + esc(ctx.agent_secret) + '"');
+  lines.push('');
   // ============================================================
   // SYSTEM HEALTH PRE-CHECKS
   // ============================================================
