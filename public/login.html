@@ -41,8 +41,11 @@
 <script>
 async function login(){
   const err=document.getElementById('err'); err.textContent='';
+  const email=document.getElementById('email').value;
+  const password=document.getElementById('password').value;
+  const remember=document.getElementById('remember').checked;
   try{
-    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email.value,password:password.value,remember:remember.checked}),credentials:'include'});
+    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,remember}),credentials:'include'});
     const d=await r.json();
     if(!r.ok){ err.textContent=d.error||'بيانات الدخول غير صحيحة'; return; }
     localStorage.setItem('token',d.token);
