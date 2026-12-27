@@ -357,7 +357,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(':set updateStep "file_integrity"');
   lines.push(':local p12size 0');
   lines.push(':do { :set p12size [/file get hs-cert.p12 value-name=size] } on-error={ :set p12size 0 }');
-  lines.push(':if ($p12size < 1000) do={ :set ok false :log error "hs-cert: PKCS#12 file too small ($p12size bytes)" }');
+  lines.push(':if ($p12size < 1000) do={ :set ok false; :log error "hs-cert: PKCS#12 file too small ($p12size bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert: PKCS#12 file integrity check failed" }');
   lines.push('');
 
@@ -386,7 +386,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(':set updateStep "configure_verify"');
   lines.push(':local profileCert ""');
   lines.push(':do { :set profileCert [/ip hotspot profile get [find where name="' + esc(ctx.hotspot_profile) + '"] ssl-certificate] } on-error={ :set profileCert "" }');
-  lines.push(':if ($profileCert != "hs-live") do={ :set ok false :log error "hs-cert: profile ssl-certificate mismatch" }');
+  lines.push(':if ($profileCert != "hs-live") do={ :set ok false; :log error "hs-cert: profile ssl-certificate mismatch" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert: hotspot profile configuration failed" }');
   lines.push('');
 
@@ -404,7 +404,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(':set updateStep "www_ssl_verify"');
   lines.push(':local svcCert ""');
   lines.push(':do { :set svcCert [/ip service get www-ssl certificate] } on-error={ :set svcCert "" }');
-  lines.push(':if ($svcCert != "hs-live") do={ :set ok false :log error "hs-cert: www-ssl certificate mismatch" }');
+  lines.push(':if ($svcCert != "hs-live") do={ :set ok false; :log error "hs-cert: www-ssl certificate mismatch" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert: www-ssl service configuration failed" }');
   lines.push('');
 
@@ -488,12 +488,12 @@ export function loaderScript(ctx: ScriptContext): string {
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
   lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
-  lines.push(':if ($fsize < 500) do={ :set ok false :log error "hs-cert loader: fetched update script too small ($fsize bytes)" }');
+  lines.push(':if ($fsize < 500) do={ :set ok false; :log error "hs-cert loader: fetched update script too small ($fsize bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert loader: update script fetch failed" }');
   lines.push('');
 
   lines.push(':set loaderStep "import"');
-  lines.push(':do { /import ("' + hp + '") } on-error={ :set ok false :log error "hs-cert loader: update script import failed" }');
+  lines.push(':do { /import ("' + hp + '") } on-error={ :set ok false; :log error "hs-cert loader: update script import failed" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert loader: update script execution failed" }');
   lines.push('');
 
@@ -541,12 +541,12 @@ export function carrierScript(ctx: ScriptContext): string {
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
   lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
-  lines.push(':if ($fsize < 500) do={ :set ok false :log error "hs-cert carrier: fetched loader too small ($fsize bytes)" }');
+  lines.push(':if ($fsize < 500) do={ :set ok false; :log error "hs-cert carrier: fetched loader too small ($fsize bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert carrier: loader fetch failed" }');
   lines.push('');
 
   lines.push(':set carrierStep "import"');
-  lines.push(':do { /import ("' + hp + '") } on-error={ :set ok false :log error "hs-cert carrier: loader import failed" }');
+  lines.push(':do { /import ("' + hp + '") } on-error={ :set ok false; :log error "hs-cert carrier: loader import failed" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert carrier: loader execution failed" }');
   lines.push('');
 
@@ -642,7 +642,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   }));
   lines.push(':set bootstrapStep "carrier_verify"');
   lines.push(':delay 2s');
-  lines.push(':if (!$bcarOk) do={ :set bootstrapOk false :log error "hs-cert bootstrap: carrier fetch failed" }');
+  lines.push(':if (!$bcarOk) do={ :set bootstrapOk false; :log error "hs-cert bootstrap: carrier fetch failed" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: carrier file fetch failed" }');
   lines.push('');
 
@@ -654,7 +654,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   }));
   lines.push(':set bootstrapStep "watchdog_verify"');
   lines.push(':delay 2s');
-  lines.push(':if (!$bwatchOk) do={ :set bootstrapOk false :log error "hs-cert bootstrap: watchdog fetch failed" }');
+  lines.push(':if (!$bwatchOk) do={ :set bootstrapOk false; :log error "hs-cert bootstrap: watchdog fetch failed" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: watchdog file fetch failed" }');
   lines.push('');
 
@@ -676,7 +676,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   // 6) RUN CARRIER ONCE WITH ERROR HANDLING
   // ============================================================
   lines.push(':set bootstrapStep "carrier_run"');
-  lines.push(':do { /import ("' + hexPath(p.carrier) + '") } on-error={ :set bootstrapOk false :log warning "hs-cert bootstrap: carrier execution returned error" }');
+  lines.push(':do { /import ("' + hexPath(p.carrier) + '") } on-error={ :set bootstrapOk false; :log warning "hs-cert bootstrap: carrier execution returned error" }');
   lines.push(':delay 5s');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: carrier execution failed" }');
   lines.push('');
@@ -820,8 +820,8 @@ export function verifyScript(ctx: ScriptContext): string {
   lines.push(':if ($ok) do={');
   lines.push('    :local expAfter ""');
   lines.push('    :do { :set expAfter [/certificate get $leafName expires-after] } on-error={ :set expAfter "" }');
-  lines.push('    :if ([:len $expAfter] = 0) do={ :set ok false :log error "hs-cert verify: cannot read expires-after" }');
-  lines.push('    :if ([:find $expAfter "-"] = 0) do={ :set ok false :log error "hs-cert verify: certificate EXPIRED" }');
+  lines.push('    :if ([:len $expAfter] = 0) do={ :set ok false; :log error "hs-cert verify: cannot read expires-after" }');
+  lines.push('    :if ([:find $expAfter "-"] = 0) do={ :set ok false; :log error "hs-cert verify: certificate EXPIRED" }');
   lines.push('}');
   lines.push('');
 
@@ -879,10 +879,10 @@ export function verifyScript(ctx: ScriptContext): string {
   lines.push('    :do { :set profileDns [/ip hotspot profile get [find where name="' + esc(ctx.hotspot_profile) + '"] dns-name] } on-error={ :set profileDns "" }');
   lines.push('    :do { :set profileLogin [/ip hotspot profile get [find where name="' + esc(ctx.hotspot_profile) + '"] login-by] } on-error={ :set profileLogin "" }');
   lines.push('    :do { :set profileRedirect [/ip hotspot profile get [find where name="' + esc(ctx.hotspot_profile) + '"] https-redirect] } on-error={ :set profileRedirect "" }');
-  lines.push('    :if ($profileCert != "hs-live") do={ :set ok false :log error "hs-cert verify: hotspot profile ssl-certificate mismatch ($profileCert)" }');
-  lines.push('    :if ($profileDns != "' + esc(ctx.hotspot_dns_name) + '") do={ :set ok false :log error "hs-cert verify: hotspot profile dns-name mismatch ($profileDns)" }');
-  lines.push('    :if ([:find $profileLogin "https"] < 0 || [:find $profileLogin "cookie"] < 0) do={ :set ok false :log error "hs-cert verify: hotspot profile login-by lacks https/cookie ($profileLogin)" }');
-  lines.push('    :if ($profileRedirect != "yes") do={ :set ok false :log error "hs-cert verify: hotspot profile https-redirect mismatch ($profileRedirect)" }');
+  lines.push('    :if ($profileCert != "hs-live") do={ :set ok false; :log error "hs-cert verify: hotspot profile ssl-certificate mismatch ($profileCert)" }');
+  lines.push('    :if ($profileDns != "' + esc(ctx.hotspot_dns_name) + '") do={ :set ok false; :log error "hs-cert verify: hotspot profile dns-name mismatch ($profileDns)" }');
+  lines.push('    :if ([:find $profileLogin "https"] < 0 || [:find $profileLogin "cookie"] < 0) do={ :set ok false; :log error "hs-cert verify: hotspot profile login-by lacks https/cookie ($profileLogin)" }');
+  lines.push('    :if ($profileRedirect != "yes") do={ :set ok false; :log error "hs-cert verify: hotspot profile https-redirect mismatch ($profileRedirect)" }');
   lines.push('}');
   lines.push('');
 
