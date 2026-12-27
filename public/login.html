@@ -30,7 +30,7 @@
   <div class="card">
     <div class="logo"><div class="dot">SSL</div><div><h1 style="margin:0;font-size:20px">مدير الشهادات</h1><p style="margin:0;color:var(--muted);font-size:12px">Mikrotik Hotspot</p></div></div>
     <p class="sub">تسجيل الدخول إلى لوحة التحكم</p>
-    <form id="loginForm" onsubmit="login(); return false;">
+    <form id="loginForm">
     <label>البريد الإلكتروني (اسم المستخدم)</label>
     <input id="email" type="email" autocomplete="username" />
     <label>كلمة المرور</label>
@@ -54,6 +54,7 @@ async function login(){
     window.location.href='/dashboard';
   }catch(e){ err.textContent='تعذر الاتصال: '+e.message; console.error(e); }
 }
+document.getElementById('loginForm').addEventListener('submit', function(e){ e.preventDefault(); login(); });
 document.addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
 </script>
 </body>
