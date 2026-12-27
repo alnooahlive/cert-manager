@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>تسجيل الدخول — مدير الشهادات</title>
+<title>تسجيل الدخول — مدير شهادات Mikrotik</title>
 <link rel="icon" href="/favicon.svg" />
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap');
@@ -29,13 +29,13 @@
 <body>
   <div class="card">
     <div class="logo"><div class="dot">SSL</div><div><h1 style="margin:0;font-size:20px">مدير الشهادات</h1><p style="margin:0;color:var(--muted);font-size:12px">Mikrotik Hotspot</p></div></div>
-    <p class="sub">تسجيل الدخول للمسؤول</p>
-    <label>البريد الإلكتروني</label>
+    <p class="sub">تسجيل الدخول إلى لوحة التحكم</p>
+    <label>البريد الإلكتروني (اسم المستخدم)</label>
     <input id="email" type="email" autocomplete="username" />
     <label>كلمة المرور</label>
     <input id="password" type="password" autocomplete="current-password" />
     <label class="remember"><input id="remember" type="checkbox" /> تذكرني (30 يوم)</label>
-    <button onclick="login()">دخول</button>
+    <button onclick="login()">تسجيل الدخول</button>
     <div class="err" id="err"></div>
   </div>
 <script>
@@ -44,10 +44,10 @@ async function login(){
   try{
     const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email.value,password:password.value,remember:remember.checked}),credentials:'include'});
     const d=await r.json();
-    if(!r.ok){ err.textContent=d.error||'فشل الدخول'; return; }
+    if(!r.ok){ err.textContent=d.error||'بيانات الدخول غير صحيحة'; return; }
     localStorage.setItem('token',d.token);
     location.href='/dashboard';
-  }catch(e){ err.textContent='خطأ في الاتصال'; }
+  }catch(e){ err.textContent='تعذر الاتصال بالخادم'; }
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
 </script>
