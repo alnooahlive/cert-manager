@@ -263,7 +263,8 @@ router.get('/:token/ack', async (req, res) => {
   const v = parseInt(req.query.v as string, 10) || 0;
   const ok = req.query.ok === '1';
   const step = String(req.query.step || '');
-  await query('INSERT INTO acks(router_id,version,ok,step) VALUES($1,$2,$3,$4)', [ctx.cred.router_id, v, ok, step]);
+  const msg = String(req.query.msg || '').slice(0, 500);
+  await query('INSERT INTO acks(router_id,version,ok,step,message) VALUES($1,$2,$3,$4,$5)', [ctx.cred.router_id, v, ok, step, msg || null]);
   if (ok && step === 'bind') {
     await query('UPDATE routers SET cert_applied_version=$1 WHERE id=$2', [v, ctx.cred.router_id]);
   }

@@ -145,6 +145,15 @@
       <div class="dns-hint" id="agentCertStatus" style="margin-top:10px">شهادة خادم الوكيل: جارٍ الفحص...</div>
       <div class="dns-hint" style="margin-top:8px">ملاحظة: وضع SSL (Full strict) وخيار «Always Use HTTPS» يُضبطان يدوياً من لوحة Cloudflare؛ الرمز المتاح لا يملك صلاحية تغيير إعدادات المنطقة.</div>
     </div>
+
+    <div class="card">
+      <h2>📜 سجل أحداث SSL (من السرفر)</h2>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button class="btn ghost sm" onclick="loadLogs()">🔄 تحديث</button>
+        <button class="btn ghost sm" onclick="loadLogs(true)">⚠ الأخطاء فقط</button>
+      </div>
+      <div id="logsBox" style="max-height:320px;overflow:auto;font-size:12px"></div>
+    </div>
   </div>
 
   <!-- Right: tree -->
@@ -235,7 +244,7 @@ async function load(){
     customers=await api('/api/customers');
     routers=await api('/api/routers');
     document.getElementById('user').textContent='admin@alnooah.pro';
-    renderTree(); loadCertsCount(); loadCertsIntoTree(); loadSharedCert(); loadAgentCert();
+    renderTree(); loadCertsCount(); loadCertsIntoTree(); loadSharedCert(); loadAgentCert(); loadLogs();
   }catch(e){ if(e.message.includes('401')||e.message.includes('unauthorized')){localStorage.removeItem('token');location.href='/login';} }
 }
 
@@ -424,6 +433,26 @@ async function issueSharedCert(force){
 
 async function issueServerCert(id, force){ return issueSharedCert(force); }
 
+async function loadLogs(errorsOnly){
+  const el=document.getElementById('logsBox'); if(!el) return;
+  el.textContent='جارٍ التحميل...';
+  try{
+    const q=errorsOnly?'/api/logs?errors=1&limit=50':'/api/logs?limit=50';
+    const rows=await api(q);
+    if(!rows.length){ el.innerHTML='<div class="dns-hint">لا توجد أحداث</div>'; return; }
+    el.innerHTML=rows.map(r=>{
+      const when=new Date(r.created_at).toLocaleString();
+      const color=r.ok?'var(--ok)':'var(--danger)';
+      const icon=r.ok?'✅':'❌';
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--border)">
+        <span style="color:${color}">${icon}</span> <strong>${esc(r.network_name||r.router_id||'-')}</strong>
+        <span style="color:var(--muted)"> · v${esc(r.version)} · ${esc(r.step||'-')}</span>
+        ${r.message?`<div style="color:var(--danger);margin-top:2px">${esc(r.message)}</div>`:''}
+        <div style="color:var(--muted);font-size:11px">${esc(when)}${r.hotspot_dns_name?' · '+esc(r.hotspot_dns_name):''}</div>
+      </div>`;
+    }).join('');
+  }catch(e){ el.textContent='خطأ: '+e.message; el.style.color='var(--danger)'; }
+}
 async function loadAgentCert(){
   const el=document.getElementById('agentCertStatus'); if(!el) return;
   try{

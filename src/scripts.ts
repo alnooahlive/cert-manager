@@ -340,7 +340,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(':if ($p12len = 0) do={ :set ok false }');
   lines.push(':if (!$ok) do={');
   lines.push('    $rollback');
-  lines.push('    :do { /tool fetch url=($ackb . "?v=0&ok=0&step=download&sn=" . $rserial) user=$fuser password=$fpass check-certificate=$cc output=none } on-error={ }');
+  lines.push('    :do { /tool fetch url=($ackb . "?v=0&ok=0&step=download&msg=PKCS12_download_failed&sn=" . $rserial) user=$fuser password=$fpass check-certificate=$cc output=none } on-error={ }');
   lines.push('    :error "hs-cert: PKCS#12 download failed (rolled back to HTTP)"');
   lines.push('}');
   lines.push('');
