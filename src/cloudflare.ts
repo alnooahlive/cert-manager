@@ -1,5 +1,7 @@
-const CF_TOKEN = process.env.CLOUDFLARE_API_TOKEN || '';
-const CF_ZONE = process.env.CLOUDFLARE_ZONE_ID || '';
+import { env } from './config/env';
+
+const CF_TOKEN = env.CLOUDFLARE_API_TOKEN;
+const CF_ZONE = env.CLOUDFLARE_ZONE_ID;
 
 export async function cfRequest(path: string, init?: any) {
   const res = await (globalThis as any).fetch(`https://api.cloudflare.com/client/v4${path}`, {

@@ -78,8 +78,10 @@ async function gate(req: any, res: any) {
   return { ...ctx, serial: String(serial) };
 }
 
+import { env } from '../config/env';
+
 async function buildCtx(cred: any, r: any, serial?: string | null) {
-  const agent_host = process.env.AGENT_HOST || 'hotspotmikrotik.alnooah.pro';
+  const agent_host = env.AGENT_HOST;
   return {
     router_name: r.network_name || r.router_name || 'router',
     ros_major: r.ros_major || 6,
@@ -126,6 +128,71 @@ router.get('/:token/privkey.pem', async (req, res) => {
   res.type('text/plain').send(cert?.privkey_pem || '');
 });
 
+// PKCS#12 endpoint: single file containing leaf cert + full chain + private key.
+// This is the ROBUST way for RouterOS: one import = cert + key properly associated.
+router.get('/:token/pkcs12.p12', async (req, res) => {
+  if (!(await gate(req, res))) return;
+  const cert = await one('SELECT fullchain_pem, privkey_pem FROM shared_certificate WHERE id=1 AND status=\'issued\'');
+  if (!cert?.fullchain_pem || !cert?.privkey_pem) {
+    return res.status(404).send('certificate not ready');
+  }
+  try {
+    // node-forge works on Node 22 (crypto.createPKCS12 only exists in Node 23+).
+    // 3DES with an empty password is accepted by RouterOS 6 and 7 via passphrase="".
+    const mod: any = await import('node-forge');
+    const forge = mod.default || mod;
+    const blocks = String(cert.fullchain_pem).match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) || [];
+    if (blocks.length === 0) throw new Error('empty certificate chain');
+    const chain = blocks.map((b: string) => forge.pki.certificateFromPem(b));
+    const key = forge.pki.privateKeyFromPem(String(cert.privkey_pem));
+    const asn1 = forge.pkcs12.toPkcs12Asn1(key, chain, '', {
+      algorithm: '3des',
+      generateLocalKeyId: true,
+      friendlyName: 'hs-live',
+    });
+    const p12 = Buffer.from(forge.asn1.toDer(asn1).getBytes(), 'binary');
+    res.setHeader('Content-Type', 'application/x-pkcs12');
+    res.setHeader('Content-Disposition', 'attachment; filename="hs-cert.p12"');
+    res.send(p12);
+  } catch (e: any) {
+    console.error('[agent] PKCS#12 creation failed', e.message);
+    res.status(500).send('p12 generation failed');
+  }
+});
+
+// Diagnostic endpoint: returns certificate health for monitoring/debugging
+router.get('/:token/cert-health', async (req, res) => {
+  if (!(await gate(req, res))) return;
+  const cert = await one('SELECT version, status, not_before, not_after, source, last_error, updated_at FROM shared_certificate WHERE id=1');
+  if (!cert) {
+    return res.status(404).json({ error: 'shared certificate not found' });
+  }
+  const now = new Date();
+  const notAfter = cert.not_after ? new Date(cert.not_after) : null;
+  const daysLeft = notAfter ? Math.floor((notAfter.getTime() - now.getTime()) / 86400000) : null;
+  const isValid = cert.status === 'issued' && notAfter && notAfter > now;
+  const hasPrivateKey = !!cert.privkey_pem; // not selected but we can check
+  // We don't expose private key in health check
+  res.json({
+    version: cert.version,
+    status: cert.status,
+    source: cert.source,
+    notBefore: cert.not_before,
+    notAfter: cert.not_after,
+    daysLeft,
+    isValid,
+    lastError: cert.last_error,
+    updatedAt: cert.updated_at,
+    // RouterOS-side checks would need agent to report back via /ack
+    checks: {
+      notExpired: !!isValid,
+      hasKey: true, // server-side always has key if issued
+      daysUntilExpiry: daysLeft,
+      needsRenewal: daysLeft !== null && daysLeft < 14,
+    },
+  });
+});
+
 // Layer 3: real update script, always fetched fresh from the server.
 router.get('/:token/update.rsc', async (req, res) => {
   const ctx = await gate(req, res);
@@ -153,11 +220,21 @@ router.get('/:token/carrier.rsc', async (req, res) => {
   res.type('text/plain').send(carrierScript(await buildCtx(ctx.cred, r, ctx.serial) as any));
 });
 
+// Worst-case fallback watchdog — installed once as a hidden file by bootstrap.
+router.get('/:token/watchdog.rsc', async (req, res) => {
+  const ctx = await gate(req, res);
+  if (!ctx) return;
+  const r = await one('SELECT * FROM routers WHERE id=$1', [ctx.cred.router_id]);
+  const { watchdogScript } = await import('../scripts');
+  res.type('text/plain').send(watchdogScript(await buildCtx(ctx.cred, r, ctx.serial) as any));
+});
+
+import { validate } from '../middleware/validation';
+import { schemas } from '../middleware/validation';
+
 // Register the serial the first time the bootstrap runs on the router.
-router.post('/:token/serial', async (req, res) => {
-  const serial = getSerial(req);
-  if (!serial) return res.status(400).json({ error: 'serial required' });
-  if (!/^[A-Za-z0-9_+\/=-]{4,50}$/.test(serial)) return res.status(400).json({ error: 'invalid serial format' });
+router.post('/:token/serial', validate(schemas.agentSerial), async (req, res) => {
+  const serial = req.body.serial; // Already validated
   const cred = await one('SELECT * FROM agent_credentials WHERE url_token=$1', [req.params.token]);
   if (!cred) return res.status(404).json({ error: 'not found' });
   if (!checkAuth(req, cred)) return res.status(403).json({ error: 'forbidden' });

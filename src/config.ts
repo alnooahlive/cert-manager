@@ -6,7 +6,8 @@ export const BASE_DOMAIN = 'wifiy.link';
 export const FORCED_DOMAIN = BASE_DOMAIN;
 
 // Origin behind Cloudflare (used by DNS audit / repair when no explicit IP is given).
-export const ORIGIN_IP = process.env.ORIGIN_IP || '167.233.173.163';
+import { env } from './config/env';
+export const ORIGIN_IP = env.ORIGIN_IP;
 
 /**
  * Normalize a hotspot domain supplied by the dashboard / API.

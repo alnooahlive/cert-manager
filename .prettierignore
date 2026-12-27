@@ -1,0 +1,37 @@
+# Build output
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# Coverage
+coverage/
+
+# Logs
+*.log
+
+# Database
+*.sqlite
+*.db
+data/
+
+# Docker
+.docker/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+
+# TypeScript cache
+*.tsbuildinfo
+
+# Config files (handled by their own formatters)
+eslint.config.js
+prettier.config.js
+vitest.config.ts
+vitest.integration.config.ts
+tsconfig.json

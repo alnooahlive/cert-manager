@@ -3,9 +3,10 @@ import crypto from 'crypto';
 import { query, one } from './db';
 import { cfRequest } from './cloudflare';
 import { BASE_DOMAIN } from './config';
+import { env } from './config/env';
 
-const ACME_ENV = process.env.ACME_ENV || 'staging';
-const ACME_EMAIL = process.env.ACME_EMAIL || 'admin@alnooah.pro';
+const ACME_ENV = env.ACME_ENV;
+const ACME_EMAIL = env.ACME_EMAIL;
 const LOCK_MINUTES = 3;
 const MIN_INTERVAL_HOURS = 24;
 const MAX_PER_WEEK = 4;

@@ -1,0 +1,62 @@
+# Development override - extends base docker-compose.yml
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.override.yml up
+
+services:
+  app:
+    build:
+      target: build
+    command: npm run dev
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./tsconfig.json:/app/tsconfig.json
+      - ./package.json:/app/package.json
+    environment:
+      - NODE_ENV=development
+      - LOG_LEVEL=debug
+      - CHOKIDAR_USEPOLLING=true
+    ports:
+      - "3000:3000"
+      - "9229:9229" # Debug port
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./public
+          target: /app/public
+        - action: rebuild
+          path: package.json
+
+  worker:
+    build:
+      target: build
+    command: npm run dev -- --worker
+    volumes:
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json
+    environment:
+      - NODE_ENV=development
+      - LOG_LEVEL=debug
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: rebuild
+          path: package.json
+
+  postgres:
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    environment:
+      - POSTGRES_USER=certmgr
+      - POSTGRES_PASSWORD=certmgr
+      - POSTGRES_DB=certmgr
+
+volumes:
+  pgdata:

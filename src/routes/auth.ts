@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { query, one } from '../db';
 import { hashPassword, verifyPassword, signToken } from '../auth';
 import cookieParser from 'cookie-parser';
+import { validate } from '../middleware/validation';
+import { schemas } from '../middleware/validation';
 
 const router = Router();
 
-router.post('/login', async (req, res) => {
-  const { email, password, remember } = req.body || {};
+router.post('/login', validate(schemas.login), async (req, res) => {
+  const { email, password, remember } = req.body; // Already validated
   const u = await one('SELECT * FROM users WHERE email=$1', [email]);
   if (!u) return res.status(401).json({ error: 'invalid' });
   const ok = await verifyPassword(password, u.password_hash);

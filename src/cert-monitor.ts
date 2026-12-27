@@ -1,6 +1,7 @@
 import tls from 'tls';
+import { env } from './config/env';
 
-const HOST = process.env.AGENT_HOST || 'hotspotmikrotik.alnooah.pro';
+const HOST = env.AGENT_HOST;
 
 // Read the public certificate served by the agent host (Cloudflare-managed).
 export function checkAgentCertificate(): Promise<{

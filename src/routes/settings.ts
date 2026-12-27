@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { query } from '../db';
 import { authMiddleware } from '../auth';
 import { BASE_DOMAIN } from '../config';
+import { validate } from '../middleware/validation';
+import { schemas } from '../middleware/validation';
 
 const router = Router();
 router.use(authMiddleware);
@@ -16,7 +18,7 @@ router.get('/', async (_req, res) => {
   res.json(obj);
 });
 
-router.patch('/', async (req, res) => {
+router.patch('/', validate(schemas.settingsUpdate), async (req, res) => {
   const requested = req.body?.main_domain;
   if (requested !== undefined && String(requested).trim().toLowerCase().replace(/\.$/, '') !== BASE_DOMAIN) {
     return res.status(400).json({ error: `النطاق الأساسي ثابت: ${BASE_DOMAIN} — اختر النطاق الفرعي لكل شبكة على حدة` });

@@ -4,22 +4,22 @@ import { authMiddleware } from '../auth';
 import { generateUrlToken, generateAgentSecret } from '../acme';
 import { tryReuseForRouter } from '../cert-service';
 import { BASE_DOMAIN, normalizeDomain } from '../config';
+import { validate } from '../middleware/validation';
+import { schemas } from '../middleware/validation';
 
 const router = Router();
 router.use(authMiddleware);
 
 // Add owner + network + credentials in ONE request
-router.post('/', async (req, res) => {
-  const b = req.body || {};
-  const name = String(b.network_name || b.router_name || '').trim();
-  if (!name) return res.status(400).json({ error: 'اسم الشبكة مطلوب' });
-  if (!b.hotspot_local_ip) return res.status(400).json({ error: 'IP المحلي للموجه مطلوب' });
+router.post('/', validate(schemas.networkCreate), async (req, res) => {
+  const b = req.body; // Already validated
+  const name = b.network_name;
 
   // Each network may use the apex or any subdomain under it.
   const dnsName = normalizeDomain(b.hotspot_dns_name);
   if (!dnsName) return res.status(400).json({ error: `الدومين يجب أن يكون ${BASE_DOMAIN} أو نطاقاً فرعياً تحته` });
 
-  const owner = String(b.owner_name || '').trim();
+  const owner = b.owner_name || '';
   let customer: any = null;
   if (owner) {
     const c = await query(
@@ -31,7 +31,7 @@ router.post('/', async (req, res) => {
 
   const rows = await query(
     `INSERT INTO routers(customer_id,customer_name,phone,email,router_name,ros_major,hotspot_profile,hotspot_local_ip,hotspot_dns_name,subscription_months,network_name,network_number,status,renewal_enabled)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',true) RETURNING *`,
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',true) RETURNING *`,
     [customer?.id || null, owner || null, b.owner_phone || null, b.owner_email || null,
      name, b.ros_major || null, b.hotspot_profile || 'hsprof1', b.hotspot_local_ip,
      dnsName, b.subscription_months || 1, name, b.network_number || null]
@@ -62,8 +62,8 @@ router.get('/:id', async (req, res) => {
 });
 
 // Edit owner + network together
-router.patch('/:id', async (req, res) => {
-  const b = req.body || {};
+router.patch('/:id', validate(schemas.networkUpdate), async (req, res) => {
+  const b = req.body; // Already validated
   const existing = await one('SELECT * FROM routers WHERE id=$1', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'not found' });
 
@@ -73,7 +73,7 @@ router.patch('/:id', async (req, res) => {
     : existing.hotspot_dns_name;
   if (!dnsName) return res.status(400).json({ error: `الدومين يجب أن يكون ${BASE_DOMAIN} أو نطاقاً فرعياً تحته` });
 
-  const owner = String(b.owner_name || '').trim();
+  const owner = b.owner_name || '';
   if (existing.customer_id) {
     await query(
       'UPDATE customers SET name=COALESCE($1,name),phone=COALESCE($2,phone),email=COALESCE($3,email),updated_at=now() WHERE id=$4',

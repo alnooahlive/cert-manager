@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { query, one } from '../db';
 import { authMiddleware } from '../auth';
 import { generateUrlToken, generateAgentSecret } from '../acme';
-import { bootstrapScript, updateScript, allInOne, ScriptContext } from '../scripts';
+import { bootstrapScript, updateScript, allInOne, verifyScript, ScriptContext } from '../scripts';
 import { getCertStatus, tryReuseForRouter, getSharedCertStatus, ensureSharedCertificate } from '../cert-service';
 import { BASE_DOMAIN, normalizeDomain } from '../config';
+import { validate } from '../middleware/validation';
+import { schemas } from '../middleware/validation';
 
 const router = Router();
 router.use(authMiddleware);
@@ -24,17 +26,15 @@ router.post('/force-apex', async (_req, res) => {
   res.json({ ok: true, domain, renamed: result.length, sharedCertificateVersion: shared.version });
 });
 
-router.post('/', async (req, res) => {
-  const b = req.body || {};
-  if (!b.network_name && !b.router_name) return res.status(400).json({ error: 'network_name required' });
-  if (!b.hotspot_local_ip) return res.status(400).json({ error: 'hotspot_local_ip required' });
+router.post('/', validate(schemas.networkCreate), async (req, res) => {
+  const b = req.body; // Already validated
   // Apex or any subdomain under the base zone; default to apex.
   const dnsName = normalizeDomain(b.hotspot_dns_name);
   if (!dnsName) return res.status(400).json({ error: `hotspot_dns_name must be ${BASE_DOMAIN} or a subdomain under it` });
   b.hotspot_dns_name = dnsName;
   const rows = await query(
     `INSERT INTO routers(customer_id,customer_name,phone,email,router_name,ros_major,hotspot_profile,hotspot_local_ip,hotspot_dns_name,subscription_months,network_name,network_number)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
     [b.customer_id || null, b.owner_name || b.customer_name || null, b.owner_phone || b.phone || null, b.email || null,
      b.network_name || b.router_name || 'router', b.ros_major || null, b.hotspot_profile || 'hsprof1', b.hotspot_local_ip, b.hotspot_dns_name,
      b.subscription_months || 1, b.network_name || b.router_name, b.network_number || null]
@@ -51,8 +51,8 @@ router.post('/', async (req, res) => {
   res.json({ router: r, agent: { url_token, agent_user, agent_secret }, cert });
 });
 
-router.patch('/:id', async (req, res) => {
-  const b = req.body || {};
+router.patch('/:id', validate(schemas.networkUpdate), async (req, res) => {
+  const b = req.body; // Already validated
   if (b.hotspot_dns_name !== undefined) {
     const dnsName = normalizeDomain(b.hotspot_dns_name);
     if (!dnsName) return res.status(400).json({ error: `hotspot_dns_name must be ${BASE_DOMAIN} or a subdomain under it` });
@@ -131,6 +131,7 @@ router.get('/:id/scripts', async (req, res) => {
     bootstrap: bootstrapScript(ctx),
     update: updateScript(ctx),
     allInOne: allInOne(ctx),
+    verify: verifyScript(ctx),
   });
 });
 
@@ -169,7 +170,7 @@ router.get('/:id/certificate', async (req, res) => {
 });
 
 // Legacy endpoint: no per-router issuance — delegates to the single shared certificate.
-router.post('/:id/issue', async (req, res) => {
+router.post('/:id/issue', validate(schemas.certIssue), async (req, res) => {
   const force = req.body?.force === true;
   const before = await getSharedCertStatus();
   if (!force && before.valid) {
