@@ -112,6 +112,25 @@ router.post('/:id/add-serial', async (req, res) => {
   const dup = await one('SELECT id FROM routers WHERE serial_number=$1', [serial]);
   if (dup) return res.status(409).json({ error: 'هذا السريال مسجّل مسبقاً' });
 
+  // If the parent has no serial yet, register it on the parent (no new row).
+  if (!parent.serial_number) {
+    await query('UPDATE routers SET serial_number=$1, serial_verified=true WHERE id=$2', [serial, parent.id]);
+    // Ensure agent creds exist
+    let cred = await one('SELECT url_token, agent_user, agent_secret FROM agent_credentials WHERE router_id=$1', [parent.id]);
+    if (!cred) {
+      const url_token = generateUrlToken();
+      const agent_user = 'agent_' + parent.id.slice(0, 8);
+      const agent_secret = generateAgentSecret();
+      await query(
+        'INSERT INTO agent_credentials(router_id,url_token,agent_user,agent_secret,reveal_until) VALUES($1,$2,$3,$4,now()+interval \'24 hours\')',
+        [parent.id, url_token, agent_user, agent_secret]
+      );
+      cred = { url_token, agent_user, agent_secret };
+    }
+    return res.json({ router: { ...parent, serial_number: serial, serial_verified: true }, agent: cred, serial });
+  }
+
+  // Parent already has a serial → create a new router row sharing the same config.
   const rows = await query(
     `INSERT INTO routers(customer_id,customer_name,phone,email,router_name,ros_major,hotspot_profile,hotspot_local_ip,hotspot_dns_name,subscription_months,network_name,network_number,status,renewal_enabled)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',true) RETURNING *`,
