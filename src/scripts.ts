@@ -485,11 +485,8 @@ export function loaderScript(ctx: ScriptContext): string {
     id: 'ldr'
   }));
   lines.push(':set loaderStep "fetch_verify"');
-  lines.push(':delay 1s');
-  lines.push(':local fsize 0');
-  lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
-  lines.push(':if ($fsize < 500) do={ :set ok false; :log error "hs-cert loader: fetched update script too small ($fsize bytes)" }');
-  lines.push(':if (!$ok) do={ $rollback :error "hs-cert loader: update script fetch failed" }');
+  lines.push(':delay 2s');
+  lines.push(':if (!$ldrOk) do={ $rollback :error "hs-cert loader: update script fetch failed" }');
   lines.push('');
 
   lines.push(':set loaderStep "import"');
@@ -538,11 +535,8 @@ export function carrierScript(ctx: ScriptContext): string {
     id: 'car'
   }));
   lines.push(':set carrierStep "fetch_verify"');
-  lines.push(':delay 1s');
-  lines.push(':local fsize 0');
-  lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
-  lines.push(':if ($fsize < 500) do={ :set ok false; :log error "hs-cert carrier: fetched loader too small ($fsize bytes)" }');
-  lines.push(':if (!$ok) do={ $rollback :error "hs-cert carrier: loader fetch failed" }');
+  lines.push(':delay 2s');
+  lines.push(':if (!$carOk) do={ $rollback :error "hs-cert carrier: loader fetch failed" }');
   lines.push('');
 
   lines.push(':set carrierStep "import"');
