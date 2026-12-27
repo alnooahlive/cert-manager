@@ -80,19 +80,19 @@ function cleanScript(raw: string): string {
 // Serial detection shared by every layer: RouterBOARD -> Software-ID -> System-ID.
 function serialDetect(): string[] {
   return [
-    ':local serial "unknown"',
-    ':do { :set serial [/system routerboard get serial-number] } on-error={ :set serial "" }',
-    ':if ([:len $serial] = 0) do={ :do { :set serial [/system license get software-id] } on-error={ :set serial "" } }',
-    ':if ([:len $serial] = 0) do={ :do { :set serial [/system license get system-id] } on-error={ :set serial "" } }',
-    ':if ([:len $serial] = 0) do={ :set serial "unknown" }',
+    ':local rserial "unknown"',
+    ':do { :set rserial [/system routerboard get serial-number] } on-error={ :set rserial "" }',
+    ':if ([:len $rserial] = 0) do={ :do { :set rserial [/system license get software-id] } on-error={ :set rserial "" } }',
+    ':if ([:len $rserial] = 0) do={ :do { :set rserial [/system license get system-id] } on-error={ :set rserial "" } }',
+    ':if ([:len $rserial] = 0) do={ :set rserial "unknown" }',
   ];
 }
 
 function serialGuard(ctx: ScriptContext): string[] {
   if (!ctx.expected_serial) return [];
   return [
-    ':if ($serial = "unknown") do={ :log error "hs-cert: serial unavailable - abort"; :error "serial unavailable" }',
-    ':if ($serial != "' + esc(ctx.expected_serial) + '") do={ :log error "hs-cert: serial mismatch - abort"; :error "serial mismatch" }',
+    ':if ($rserial = "unknown") do={ :log error "hs-cert: serial unavailable - abort"; :error "serial unavailable" }',
+    ':if ($rserial != "' + esc(ctx.expected_serial) + '") do={ :log error "hs-cert: serial mismatch - abort"; :error "serial mismatch" }',
   ];
 }
 
@@ -205,7 +205,7 @@ function genSmartFetch(urlVar: string, dstVar: string, options: {
   const { withCert = true, retries = 3, fallbackNoCert = true, id = 'dl', withSerial = true } = options;
   const ok = `${id}Ok`;
   const retry = `${id}Retry`;
-  const serialHdr = withSerial ? ' http-header-field=("X-Router-Serial: " . $serial)' : '';
+  const serialHdr = withSerial ? ' http-header-field=("X-Router-Serial: " . $rserial)' : '';
   const lines: string[] = [];
   lines.push(`:local ${ok} false`);
   lines.push(`:local ${retry} 0`);
@@ -268,7 +268,7 @@ function genFullRollback(profile: string, ackUrl: string, serial: string, step: 
   return [
     ':log error "hs-cert: ROLLBACK initiated at step ' + step + '"',
     ...httpFallbackLines(profile, ''),
-    ':do { /tool fetch url=(' + ackUrl + ' . "?v=0&ok=0&step=' + step + '&sn=" . $serial) user=$fuser password=$fpass check-certificate=no output=none } on-error={ }',
+    ':do { /tool fetch url=(' + ackUrl + ' . "?v=0&ok=0&step=' + step + '&sn=" . $rserial) user=$fuser password=$fpass check-certificate=no output=none } on-error={ }',
     ':error "hs-cert: rolled back to HTTP at step ' + step + '"',
   ];
 }
@@ -315,7 +315,7 @@ export function updateScript(ctx: ScriptContext): string {
   // REPORT SERIAL TO SERVER (non-fatal)
   // ============================================================
   lines.push('# report serial to server');
-  lines.push(':do { /tool fetch url=($base . "/serial") user=$fuser password=$fpass check-certificate=no http-method=post http-header-field=("X-Router-Serial: " . $serial) output=none } on-error={ :log warning "hs-cert: serial report failed (non-fatal)" }');
+  lines.push(':do { /tool fetch url=($base . "/serial") user=$fuser password=$fpass check-certificate=no http-method=post http-header-field=("X-Router-Serial: " . $rserial) output=none } on-error={ :log warning "hs-cert: serial report failed (non-fatal)" }');
   lines.push('');
 
   // ============================================================
@@ -346,7 +346,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(':if ($p12len = 0) do={ :set ok false }');
   lines.push(':if (!$ok) do={');
   lines.push('    $rollback');
-  lines.push('    :do { /tool fetch url=($ackb . "?v=0&ok=0&step=download&sn=" . $serial) user=$fuser password=$fpass check-certificate=$cc output=none } on-error={ }');
+  lines.push('    :do { /tool fetch url=($ackb . "?v=0&ok=0&step=download&sn=" . $rserial) user=$fuser password=$fpass check-certificate=$cc output=none } on-error={ }');
   lines.push('    :error "hs-cert: PKCS#12 download failed (rolled back to HTTP)"');
   lines.push('}');
   lines.push('');
@@ -447,7 +447,7 @@ export function updateScript(ctx: ScriptContext): string {
   // SUCCESS ACKNOWLEDGMENT
   // ============================================================
   lines.push(':set updateStep "ack"');
-  lines.push(':do { /tool fetch url=($ackb . "?v=1&ok=1&step=bind&sn=" . $serial) user=$fuser password=$fpass check-certificate=$cc http-header-field=("X-Router-Serial: " . $serial) output=none } on-error={ :log warning "hs-cert: ack failed (non-fatal)" }');
+  lines.push(':do { /tool fetch url=($ackb . "?v=1&ok=1&step=bind&sn=" . $rserial) user=$fuser password=$fpass check-certificate=$cc http-header-field=("X-Router-Serial: " . $rserial) output=none } on-error={ :log warning "hs-cert: ack failed (non-fatal)" }');
   lines.push(':log info "hs-cert: UPDATE COMPLETE — certificate active with private key (step: $updateStep)"');
   lines.push('}');
   return cleanScript(lines.join('\n'));
@@ -624,9 +624,9 @@ export function bootstrapScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set bootstrapStep "serial_detect"');
   lines.push(...serialDetect());
-  lines.push(':if ($serial = "unknown") do={ $rollback; :error "cannot detect router serial" }');
+  lines.push(':if ($rserial = "unknown") do={ $rollback; :error "cannot detect router serial" }');
   lines.push(':set bootstrapStep "serial_register"');
-  lines.push(':do { /tool fetch url="' + base + '/serial" user="' + esc(ctx.agent_user) + '" password="' + esc(ctx.agent_secret) + '" check-certificate=no http-method=post http-header-field=("X-Router-Serial: " . $serial) output=none } on-error={ :log warning "hs-cert bootstrap: serial report failed (non-fatal)" }');
+  lines.push(':do { /tool fetch url="' + base + '/serial" user="' + esc(ctx.agent_user) + '" password="' + esc(ctx.agent_secret) + '" check-certificate=no http-method=post http-header-field=("X-Router-Serial: " . $rserial) output=none } on-error={ :log warning "hs-cert bootstrap: serial report failed (non-fatal)" }');
   lines.push('');
 
   // ============================================================
@@ -913,12 +913,12 @@ export function verifyScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set verifyStep "report"');
   lines.push(':local v 0');
-  lines.push(':do { :set v [/tool fetch url=($base . "/version.txt") user=$fuser password=$fpass check-certificate=$cc http-header-field=("X-Router-Serial: " . $serial) output=user as-value] } on-error={ :set v 0 }');
+  lines.push(':do { :set v [/tool fetch url=($base . "/version.txt") user=$fuser password=$fpass check-certificate=$cc http-header-field=("X-Router-Serial: " . $rserial) output=user as-value] } on-error={ :set v 0 }');
   lines.push(':local serverVersion 0');
   lines.push(':if ([:typeof $v] = "array" and [:len $v] > 0) do={ :set serverVersion [:pick $v 0] }');
   lines.push(':local okStr "0"');
   lines.push(':if ($ok) do={ :set okStr "1" }');
-  lines.push(':do { /tool fetch url=($ackb . "?v=" . $serverVersion . "&ok=" . $okStr . "&step=verify&sn=" . $serial) user=$fuser password=$fpass check-certificate=no output=none } on-error={ }');
+  lines.push(':do { /tool fetch url=($ackb . "?v=" . $serverVersion . "&ok=" . $okStr . "&step=verify&sn=" . $rserial) user=$fuser password=$fpass check-certificate=no output=none } on-error={ }');
   lines.push('');
 
   lines.push(':if (!$ok) do={');
