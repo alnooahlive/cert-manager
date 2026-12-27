@@ -217,7 +217,7 @@ function genSmartFetch(urlVar: string, dstVar: string, options: {
   lines.push(`        :set ${ok} true`);
   lines.push(`    } on-error={`);
   lines.push(`        :log warning "hs-cert: fetch attempt $${retry} failed"`);
-  lines.push(`        :delay ($${retry} * 2)s`);
+  lines.push(`        :delay ($${retry} * 2)`);
   lines.push(`    }`);
   lines.push(`}`);
 
