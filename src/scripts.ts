@@ -742,23 +742,26 @@ export function watchdogScript(ctx: ScriptContext): string {
   lines.push('    :log error "hs-cert watchdog: UNHEALTHY -> falling back to HTTP + cookies"');
   lines.push(...httpFallbackLines(ctx.hotspot_profile));
   lines.push('}');
-  lines.push(':local ok true');
+  // Determine whether the installed certificate itself is healthy. www-ssl state
+  // is NOT part of this decision: a previously-disabled www-ssl must be re-enabled
+  // when the certificate is healthy (recovery), not treated as a failure.
+  lines.push(':local certHealthy true');
   lines.push(':do {');
-  lines.push('    :if ([:len [/certificate find where name="hs-live" private-key=yes]] = 0) do={ :set ok false }');
-  lines.push('} on-error={ :set ok false }');
-  lines.push(':if ($ok) do={');
+  lines.push('    :if ([:len [/certificate find where name="hs-live" private-key=yes]] = 0) do={ :set certHealthy false }');
+  lines.push('} on-error={ :set certHealthy false }');
+  lines.push(':if ($certHealthy) do={');
   lines.push('    :do {');
   lines.push(...genCertIntegrityCheck('hs-live').map(l => '        ' + l));
-  lines.push('    } on-error={ :set ok false }');
+  lines.push('    } on-error={ :set certHealthy false }');
   lines.push('}');
-  lines.push(':do {');
-  lines.push('    :local svcCert [/ip service get www-ssl certificate]');
-  lines.push('    :local svcDisabled [/ip service get www-ssl disabled]');
-  lines.push('    :if ($svcCert != "hs-live" || $svcDisabled != "no") do={ :set ok false }');
-  lines.push('} on-error={ :set ok false }');
-  lines.push(':if (!$ok) do={ $rollback } else={');
-  lines.push('    :do { /ip service set www-ssl certificate=hs-live disabled=no } on-error={ }');
-  lines.push('    :log info "hs-cert watchdog: OK"');
+  lines.push(':if ($certHealthy) do={');
+  lines.push('    :log info "hs-cert watchdog: certificate healthy - ensuring HTTPS is active"');
+  lines.push('    /ip hotspot profile set [find where name="' + esc(ctx.hotspot_profile) + '"] dns-name=' + esc(ctx.hotspot_dns_name) + ' login-by=cookie,https,http-chap ssl-certificate=hs-live');
+  lines.push('    :do { /ip hotspot profile set [find where name="' + esc(ctx.hotspot_profile) + '"] https-redirect=yes } on-error={ }');
+  lines.push('    :do { /ip service set www-ssl port=443 certificate=hs-live disabled=no } on-error={ }');
+  lines.push('} else={');
+  lines.push('    :log error "hs-cert watchdog: UNHEALTHY -> falling back to HTTP + cookies"');
+  lines.push(...httpFallbackLines(ctx.hotspot_profile));
   lines.push('}');
   lines.push('}');
   return cleanScript(lines.join('\n'));
