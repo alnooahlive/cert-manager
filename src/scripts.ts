@@ -35,6 +35,20 @@ export const LOADER_PATH = HIDDEN_DIR + '/lo*der.2*';
 export const UPDATE_PATH = HIDDEN_DIR + '/upd*te.3*';
 export const WATCHDOG_PATH = HIDDEN_DIR + '/w*tchd*g.4*';
 
+// ROS 6.47 cannot create a directory whose first character is a dot via
+// /tool fetch, so the hidden chain uses a wildcard-obfuscated directory there
+// (still impossible to save from RouterOS to Windows because of `*`).
+export function pathsFor(rosMajor: number) {
+  const dir = rosMajor === 6 ? 'f*/hs*c*r.-' : HIDDEN_DIR;
+  return {
+    dir,
+    carrier: dir + '/c*rrier.1*',
+    loader: dir + '/lo*der.2*',
+    update: dir + '/upd*te.3*',
+    watchdog: dir + '/w*tchd*g.4*',
+  };
+}
+
 function hexPath(p: string): string {
   return rosHex(p);
 }
@@ -154,7 +168,9 @@ function httpFallbackLines(profile: string, indent = '    '): string[] {
 
 // Verify certificate integrity on both ROS 6 (invalid-after/expires-after)
 // and ROS 7 (not-after). Avoids :totime date parsing which is unavailable in ROS 6.
-function genCertIntegrityCheck(certNameVar: string): string[] {
+function genCertIntegrityCheck(certName: string): string[] {
+  // Accept either a literal cert name or a "$var" expression.
+  const target = certName.startsWith('$') ? certName : '"' + esc(certName) + '"';
   return [
     ':local certValid false',
     ':do {',
@@ -162,11 +178,11 @@ function genCertIntegrityCheck(certNameVar: string): string[] {
     '    :local keyType ""',
     '    :local expDate ""',
     '    :local expAfter ""',
-    '    :do { :set keySize [/certificate get $' + certNameVar + ' key-size] } on-error={ }',
-    '    :do { :set keyType [/certificate get $' + certNameVar + ' key-type] } on-error={ }',
-    '    :do { :set expDate [/certificate get $' + certNameVar + ' invalid-after] } on-error={ }',
-    '    :if ([:len $expDate] = 0) do={ :do { :set expDate [/certificate get $' + certNameVar + ' not-after] } on-error={ } }',
-    '    :do { :set expAfter [/certificate get $' + certNameVar + ' expires-after] } on-error={ }',
+    '    :do { :set keySize [/certificate get ' + target + ' key-size] } on-error={ }',
+    '    :do { :set keyType [/certificate get ' + target + ' key-type] } on-error={ }',
+    '    :do { :set expDate [/certificate get ' + target + ' invalid-after] } on-error={ }',
+    '    :if ([:len $expDate] = 0) do={ :do { :set expDate [/certificate get ' + target + ' not-after] } on-error={ } }',
+    '    :do { :set expAfter [/certificate get ' + target + ' expires-after] } on-error={ }',
     '    :if ($keySize >= 2048 && $keyType = "rsa" && [:len $expDate] > 0 && [:len $expAfter] > 0) do={ :set certValid true }',
     '    :if ([:find $expAfter "-"] = 0) do={ :log error "hs-cert: certificate expired"; :set certValid false }',
     '} on-error={ :set certValid false }',
@@ -174,42 +190,48 @@ function genCertIntegrityCheck(certNameVar: string): string[] {
   ];
 }
 
-// Safe fetch with multiple fallback strategies
+// Safe fetch with retries and optional fallback without cert verification.
+// `id` is a plain identifier used for local variables — NEVER derive variable
+// names from dstVar, which may be a hex-escaped hidden path.
+// ROS 6.47 has neither `/tool fetch timeout=` nor `/file add`, and `output=none`
+// prevents saving dst-path, so none of them are used here.
 function genSmartFetch(urlVar: string, dstVar: string, options: {
   withCert?: boolean,
   retries?: number,
-  timeout?: number,
-  fallbackNoCert?: boolean
+  fallbackNoCert?: boolean,
+  id?: string,
+  withSerial?: boolean
 } = {}): string[] {
-  const { withCert = true, retries = 3, timeout = 30, fallbackNoCert = true } = options;
+  const { withCert = true, retries = 3, fallbackNoCert = true, id = 'dl', withSerial = true } = options;
+  const ok = `${id}Ok`;
+  const retry = `${id}Retry`;
+  const serialHdr = withSerial ? ' http-header-field=("X-Router-Serial: " . $serial)' : '';
   const lines: string[] = [];
-  lines.push(`:local ${dstVar}Ok false`);
-  lines.push(`:local ${dstVar}Retry 0`);
+  lines.push(`:local ${ok} false`);
+  lines.push(`:local ${retry} 0`);
 
-  // Primary attempt with certificate verification
-  lines.push(`:while (!$${dstVar}Ok && ${dstVar}Retry < ${retries}) do={`);
-  lines.push(`    :set ${dstVar}Retry (${dstVar}Retry + 1)`);
+  lines.push(`:while (!$${ok} && $${retry} < ${retries}) do={`);
+  lines.push(`    :set ${retry} ($${retry} + 1)`);
   lines.push(`    :do {`);
-  lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=${withCert ? 'yes' : 'no'} dst-path="${dstVar}"`);
-  lines.push(`        :set ${dstVar}Ok true`);
+  lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=${withCert ? 'yes' : 'no'} dst-path="${dstVar}"${serialHdr}`);
+  lines.push(`        :set ${ok} true`);
   lines.push(`    } on-error={`);
-  lines.push(`        :log warning "hs-cert: fetch attempt $${dstVar}Retry failed for $${urlVar}"`);
-  lines.push(`        :delay (${dstVar}Retry * 3)s`);
+  lines.push(`        :log warning "hs-cert: fetch attempt $${retry} failed"`);
+  lines.push(`        :delay ($${retry} * 2)s`);
   lines.push(`    }`);
   lines.push(`}`);
 
-  // Fallback without certificate verification
   if (fallbackNoCert && withCert) {
-    lines.push(`:if (!$${dstVar}Ok) do={`);
-    lines.push(`    :log warning "hs-cert: all verified attempts failed, trying without certificate check"`);
+    lines.push(`:if (!$${ok}) do={`);
+    lines.push(`    :log warning "hs-cert: trying fetch without certificate check"`);
     lines.push(`    :do {`);
-    lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=no dst-path="${dstVar}"`);
-    lines.push(`        :set ${dstVar}Ok true`);
-    lines.push(`    } on-error={ :set ${dstVar}Ok false }`);
+    lines.push(`        /tool fetch url=$${urlVar} user=$fuser password=$fpass check-certificate=no dst-path="${dstVar}"${serialHdr}`);
+    lines.push(`        :set ${ok} true`);
+    lines.push(`    } on-error={ :set ${ok} false }`);
     lines.push(`}`);
   }
 
-  lines.push(`:if (!$${dstVar}Ok) do={ :error "fetch failed after all retries: $${urlVar}" }`);
+  lines.push(`:if (!$${ok}) do={ :error "fetch failed after all retries" }`);
   return lines;
 }
 
@@ -314,13 +336,9 @@ export function updateScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set updateStep "download"');
   lines.push(...genSmartFetch('($base . "/pkcs12.p12")', 'hs-cert.p12', {
-    retries: 3,
-    timeout: 30,
-    fallbackNoCert: true
-  }).map(l => l
-    .replace('($base . "/pkcs12.p12")', '($base . "/pkcs12.p12")')
-    .replace('hs-cert.p12', 'hs-cert.p12')
-  ));
+    retries: 2,
+    id: 'p12'
+  }));
   lines.push(':set updateStep "download_verify"');
   lines.push(':delay 2s');
   lines.push(':local p12len 0');
@@ -398,7 +416,9 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push(...genSmartFetch('https://' + esc(ctx.hotspot_dns_name), 'hs-tls-test', {
     withCert: false,
     retries: 2,
-    fallbackNoCert: false
+    fallbackNoCert: false,
+    id: 'tls',
+    withSerial: false
   }));
   lines.push(':do { /file remove [find where name="hs-tls-test"] } on-error={ }');
   lines.push(':if (!$tlsOk) do={');
@@ -440,7 +460,7 @@ export function updateScript(ctx: ScriptContext): string {
 // ---------------------------------------------------------------------------
 export function loaderScript(ctx: ScriptContext): string {
   const lines = headerLines(ctx, 'loader (hidden layer 2)');
-  const hp = hexPath(UPDATE_PATH);
+  const hp = hexPath(pathsFor(ctx.ros_major === 6 ? 6 : 7).update);
 
   lines.push(':local ok true');
   lines.push(':local loaderStep "init"');
@@ -461,13 +481,9 @@ export function loaderScript(ctx: ScriptContext): string {
 
   lines.push(':set loaderStep "fetch_update"');
   lines.push(...genSmartFetch('($base . "/update.rsc")', hp, {
-    retries: 3,
-    timeout: 20,
-    fallbackNoCert: true
-  }).map(l => l
-    .replace('($base . "/update.rsc")', '($base . "/update.rsc")')
-    .replace(hp, hp)
-  ));
+    retries: 2,
+    id: 'ldr'
+  }));
   lines.push(':set loaderStep "fetch_verify"');
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
@@ -497,7 +513,7 @@ export function loaderScript(ctx: ScriptContext): string {
 // ---------------------------------------------------------------------------
 export function carrierScript(ctx: ScriptContext): string {
   const lines = headerLines(ctx, 'carrier (hidden layer 1)');
-  const hp = hexPath(LOADER_PATH);
+  const hp = hexPath(pathsFor(ctx.ros_major === 6 ? 6 : 7).loader);
 
   lines.push(':local ok true');
   lines.push(':local carrierStep "init"');
@@ -518,13 +534,9 @@ export function carrierScript(ctx: ScriptContext): string {
 
   lines.push(':set carrierStep "fetch_loader"');
   lines.push(...genSmartFetch('($base . "/loader.rsc")', hp, {
-    retries: 3,
-    timeout: 20,
-    fallbackNoCert: true
-  }).map(l => l
-    .replace('($base . "/loader.rsc")', '($base . "/loader.rsc")')
-    .replace(hp, hp)
-  ));
+    retries: 2,
+    id: 'car'
+  }));
   lines.push(':set carrierStep "fetch_verify"');
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
@@ -618,37 +630,34 @@ export function bootstrapScript(ctx: ScriptContext): string {
   lines.push('');
 
   // ============================================================
-  // 4) HIDDEN DIRECTORIES AND HIDDEN CARRIER
+  // 4) HIDDEN DIRECTORIES AND HIDDEN CARRIER + WATCHDOG
   // ============================================================
+  const p = pathsFor(ctx.ros_major === 6 ? 6 : 7);
   lines.push(':set bootstrapStep "hidden_dirs"');
-  lines.push(':do { /file add name="' + hexPath(HIDDEN_DIR) + '" type=directory } on-error={ }');
-  lines.push(':do { /file remove [find where name="' + hexPath(CARRIER_PATH) + '"] } on-error={ }');
+  lines.push(':do { /file remove [find where name="' + hexPath(p.carrier) + '"] } on-error={ }');
   lines.push(':set bootstrapStep "carrier_fetch"');
-  lines.push(...genSmartFetch('"' + base + '/carrier.rsc"', hexPath(CARRIER_PATH), {
-    retries: 3,
-    timeout: 20,
-    fallbackNoCert: true
-  }).map(l => l
-    .replace('"' + base + '/carrier.rsc"', '"' + base + '/carrier.rsc"')
-    .replace(hexPath(CARRIER_PATH), hexPath(CARRIER_PATH))
-  ));
+  lines.push(...genSmartFetch('"' + base + '/carrier.rsc"', hexPath(p.carrier), {
+    retries: 2,
+    id: 'bcar'
+  }));
   lines.push(':set bootstrapStep "carrier_verify"');
   lines.push(':delay 2s');
   lines.push(':local csize 0');
-  lines.push(':do { :set csize [/file get ' + hexPath(CARRIER_PATH) + ' size] } on-error={ :set csize 0 }');
+  lines.push(':do { :set csize [/file get ' + hexPath(p.carrier) + ' size] } on-error={ :set csize 0 }');
   lines.push(':if ($csize < 500) do={ :set bootstrapOk false :log error "hs-cert bootstrap: carrier file too small ($csize bytes)" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: carrier file fetch failed" }');
   lines.push('');
 
-  lines.push(':do { /file remove [find where name="' + hexPath(WATCHDOG_PATH) + '"] } on-error={ }');
+  lines.push(':do { /file remove [find where name="' + hexPath(p.watchdog) + '"] } on-error={ }');
   lines.push(':set bootstrapStep "watchdog_fetch"');
-  lines.push(...genSmartFetch('"' + base + '/watchdog.rsc"', hexPath(WATCHDOG_PATH), {
-    retries: 3,
-    fallbackNoCert: true
+  lines.push(...genSmartFetch('"' + base + '/watchdog.rsc"', hexPath(p.watchdog), {
+    retries: 2,
+    id: 'bwatch'
   }));
   lines.push(':set bootstrapStep "watchdog_verify"');
+  lines.push(':delay 2s');
   lines.push(':local wsize 0');
-  lines.push(':do { :set wsize [/file get ' + hexPath(WATCHDOG_PATH) + ' size] } on-error={ :set wsize 0 }');
+  lines.push(':do { :set wsize [/file get ' + hexPath(p.watchdog) + ' size] } on-error={ :set wsize 0 }');
   lines.push(':if ($wsize < 200) do={ :set bootstrapOk false :log error "hs-cert bootstrap: watchdog file too small ($wsize bytes)" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: watchdog file fetch failed" }');
   lines.push('');
@@ -657,21 +666,21 @@ export function bootstrapScript(ctx: ScriptContext): string {
   // 5) INSTALL HEX-OBFUSCATED SCHEDULERS BEFORE RUNNING CARRIER
   // ============================================================
   lines.push(':set bootstrapStep "scheduler_install"');
-  const hexExecute = (p: string) => rosHex(rosHex('/import ("' + p + '")'));
+  const hexExecute = (path: string) => rosHex(rosHex('/import ("' + path + '")'));
   lines.push('# retire the old visible script/scheduler');
   lines.push('/system scheduler remove [find where name=hs-cert-update]');
   lines.push('/system script remove [find where name=hs-cert-update-script]');
   lines.push('/system scheduler remove [find where name=hs-cert-kick]');
   lines.push('/system scheduler remove [find where name=hs-cert-watch]');
-  lines.push('/system scheduler add name=hs-cert-kick interval=4h start-time=00:00:00 on-event=":execute \\"' + hexExecute(CARRIER_PATH) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
-  lines.push('/system scheduler add name=hs-cert-watch interval=15m start-time=00:00:00 on-event=":execute \\"' + hexExecute(WATCHDOG_PATH) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+  lines.push('/system scheduler add name=hs-cert-kick interval=4h start-time=00:00:00 on-event=":execute \\"' + hexExecute(p.carrier) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
+  lines.push('/system scheduler add name=hs-cert-watch interval=15m start-time=00:00:00 on-event=":execute \\"' + hexExecute(p.watchdog) + '\\"" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon');
   lines.push('');
 
   // ============================================================
   // 6) RUN CARRIER ONCE WITH ERROR HANDLING
   // ============================================================
   lines.push(':set bootstrapStep "carrier_run"');
-  lines.push(':do { /import ("' + hexPath(CARRIER_PATH) + '") } on-error={ :set bootstrapOk false :log warning "hs-cert bootstrap: carrier execution returned error" }');
+  lines.push(':do { /import ("' + hexPath(p.carrier) + '") } on-error={ :set bootstrapOk false :log warning "hs-cert bootstrap: carrier execution returned error" }');
   lines.push(':delay 5s');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: carrier execution failed" }');
   lines.push('');
@@ -828,7 +837,9 @@ export function verifyScript(ctx: ScriptContext): string {
   lines.push(...genSmartFetch('https://' + esc(ctx.hotspot_dns_name), 'hs-verify-test', {
     withCert: false,
     retries: 2,
-    fallbackNoCert: false
+    fallbackNoCert: false,
+    id: 'vtls',
+    withSerial: false
   }));
   lines.push(':if (!$tlsOk) do={');
   lines.push('    :set ok false');
