@@ -756,11 +756,10 @@ export function watchdogScript(ctx: ScriptContext): string {
   lines.push('    :local svcDisabled [/ip service get www-ssl disabled]');
   lines.push('    :if ($svcCert != "hs-live" || $svcDisabled != "no") do={ :set ok false }');
   lines.push('} on-error={ :set ok false }');
-  lines.push(':do {');
-  lines.push('    :local pCert [/ip hotspot profile get [find where name="' + esc(ctx.hotspot_profile) + '"] ssl-certificate]');
-  lines.push('    :if ($pCert != "hs-live") do={ :set ok false }');
-  lines.push('} on-error={ :set ok false }');
-  lines.push(':if (!$ok) do={ $rollback } else={ :log info "hs-cert watchdog: OK" }');
+  lines.push(':if (!$ok) do={ $rollback } else={');
+  lines.push('    :do { /ip service set www-ssl certificate=hs-live disabled=no } on-error={ }');
+  lines.push('    :log info "hs-cert watchdog: OK"');
+  lines.push('}');
   lines.push('}');
   return cleanScript(lines.join('\n'));
 }
