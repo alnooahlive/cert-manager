@@ -1,10 +1,12 @@
 // ACME / certificate helpers (skeleton). Real issuance uses a worker + acme client.
+import crypto from 'crypto';
+
 export function generateAgentSecret(): string {
-  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  return crypto.randomBytes(24).toString('base64url');
 }
 
 export function generateUrlToken(): string {
-  return (global as any).crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
+  return crypto.randomUUID();
 }
 
 export function validateCertPem(fullchain: string, privkey: string): { ok: boolean; reason?: string } {

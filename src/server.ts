@@ -73,7 +73,7 @@ app.use(helmet({
 
 // --- CORS ---
 app.use(cors({
-  origin: process.env.CORS_ORIGIN?.split(',') || true,
+  origin: process.env.CORS_ORIGIN?.split(',') || 'https://hotspotmikrotik.alnooah.pro',
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID', 'X-Router-Serial'],

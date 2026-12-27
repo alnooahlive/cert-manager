@@ -39,8 +39,7 @@ function checkAuth(req: any, cred: any) {
     if (uu === cred.agent_user && pp === cred.agent_secret) return true;
   }
   if (req.headers['x-agent-user'] === cred.agent_user && req.headers['x-agent-pass'] === cred.agent_secret) return true;
-  if (req.query.fuser === cred.agent_user && req.query.fpass === cred.agent_secret) return true;
-  if (req.query.user === cred.agent_user && req.query.password === cred.agent_secret) return true;
+  // Credentials must never be passed via query string (leaks in URLs/logs).
   return false;
 }
 

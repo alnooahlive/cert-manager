@@ -2,7 +2,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { Request, Response, NextFunction } from 'express';
 
-const SECRET = process.env.SESSION_SECRET || 'dev-secret';
+const _secret = process.env.SESSION_SECRET;
+if (!_secret || _secret.length < 32) {
+  throw new Error('SESSION_SECRET must be set and at least 32 characters');
+}
+const SECRET: string = _secret;
 
 export async function hashPassword(pw: string): Promise<string> {
   return bcrypt.hash(pw, 12);
