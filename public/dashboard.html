@@ -102,17 +102,9 @@
       <div style="height:1px;background:var(--border);margin:16px 0"></div>
       <label>اسم الشبكة</label>
       <input id="n_name" placeholder="مثال: cafenet" />
-      <div class="form-grid">
-        <div><label>رقم الشبكة</label><input id="n_number" placeholder="مثال: 1" /></div>
-        <div><label>IP المحلي للموجه</label><input id="n_ip" placeholder="192.168.88.1" /></div>
-      </div>
-      <div class="form-grid">
-        <div><label>ملف Hotspot Profile</label><input id="n_profile" value="hsprof1" /></div>
-        <div><label>مدة الاشتراك (أشهر)</label><input id="n_months" type="number" value="1" min="1" /></div>
-      </div>
-      <label>دومين Hotspot</label>
+      <div class="dns-hint" style="margin-top:6px">سيتم تعبئة IP (192.168.88.1) والبروفايل (hsprof1) والدومين (wifiy.link) تلقائياً. يمكنك تعديلها لاحقاً.</div>
+      <label>دومين Hotspot (اختياري)</label>
       <input id="n_domain" value="wifiy.link" placeholder="wifiy.link أو cafenet.wifiy.link" />
-      <div class="dns-hint" style="margin-top:6px">النطاق الأساسي: <span>wifiy.link</span> — يمكنك تركه كما هو أو استخدام أي نطاق فرعي تحته. الشهادة المشتركة تغطي الحالتين.</div>
       <button class="btn primary" style="width:100%;margin-top:16px" onclick="saveNetwork()">حفظ الشبكة وإنشاء السكربت</button>
       <div class="msg" id="msg"></div>
       <div id="agentInfo" style="display:none">
@@ -285,11 +277,12 @@ function renderTree(){
           ${!r.cert_applied_version?'<span class="badge pending" title="انسخ السكربت وطبّقه على الراوتر مرة واحدة">⚠ لم يُطبّق السكربت</span>':''}
            <span style="color:var(--muted);font-size:12px">${esc(r.hotspot_local_ip)} · ${esc(r.hotspot_dns_name)}</span>
         </div>
-        <div class="tree-meta">رقم: ${esc(r.network_number||'-')} · ROS: ${esc(r.ros_major||'-')} · تجديد: ${r.renewal_enabled?'مفعّل':'موقف'}</div>
+        <div class="tree-meta">رقم: ${esc(r.network_number||'-')} · ROS: ${esc(r.ros_major||'-')} · سريال: ${esc(r.serial_number||'—')} · تجديد: ${r.renewal_enabled?'مفعّل':'موقف'}</div>
         <div id="certstat-${r.id}" class="dns-hint">جاري التحقق من الشهادة...</div>
         <div class="tree-actions">
           <button class="btn sm ghost" onclick="genScript('${r.id}')">سكربت (تلقائي)</button>
           <button class="btn sm ghost" onclick="editNetwork('${r.id}')">✏️ تعديل</button>
+          <button class="btn sm primary" onclick="addSerial('${r.id}')">➕ سريال</button>
           <button class="btn sm ghost" onclick="viewAgent('${r.id}')">وكيل</button>
           <button class="btn sm ghost" onclick="resetSerial('${r.id}')">إعادة تعيين السريال</button>
           ${statusButton(r)}
@@ -325,11 +318,12 @@ function renderTree(){
           ${!r.cert_applied_version?'<span class="badge pending" title="انسخ السكربت وطبّقه على الراوتر مرة واحدة">⚠ لم يُطبّق السكربت</span>':''}
            <span style="color:var(--muted);font-size:12px">${esc(r.hotspot_local_ip)} · ${esc(r.hotspot_dns_name)}</span>
         </div>
-        <div class="tree-meta">رقم: ${esc(r.network_number||'-')} · ROS: ${esc(r.ros_major||'-')} · تجديد: ${r.renewal_enabled?'مفعّل':'موقف'}</div>
+        <div class="tree-meta">رقم: ${esc(r.network_number||'-')} · ROS: ${esc(r.ros_major||'-')} · سريال: ${esc(r.serial_number||'—')} · تجديد: ${r.renewal_enabled?'مفعّل':'موقف'}</div>
         <div id="certstat-${r.id}" class="dns-hint">جاري التحقق من الشهادة...</div>
         <div class="tree-actions">
           <button class="btn sm ghost" onclick="genScript('${r.id}')">سكربت (تلقائي)</button>
           <button class="btn sm ghost" onclick="editNetwork('${r.id}')">✏️ تعديل</button>
+          <button class="btn sm primary" onclick="addSerial('${r.id}')">➕ سريال</button>
           <button class="btn sm ghost" onclick="viewAgent('${r.id}')">وكيل</button>
           <button class="btn sm ghost" onclick="resetSerial('${r.id}')">إعادة تعيين السريال</button>
           ${statusButton(r)}
@@ -483,6 +477,17 @@ async function repairDns(){
   }catch(e){ el.textContent='خطأ: '+e.message; el.style.color='var(--danger)'; }
 }
 
+async function addSerial(id){
+  const serial=prompt('أدخل سريال الراوتر (RouterBOARD serial أو software-id):');
+  if(!serial) return;
+  try{
+    const r=await api('/api/routers/'+id+'/add-serial',{method:'POST',body:JSON.stringify({serial:serial.trim()})});
+    toast('تمت إضافة السريال ✅ — سكربت جاهز');
+    // show agent creds
+    alert('URL Token: '+r.agent.url_token+'\nAgent User: '+r.agent.agent_user+'\nAgent Secret: '+r.agent.agent_secret+'\nBase: https://'+location.hostname+'/agent/v1/'+r.agent.url_token+'/');
+    load();
+  }catch(e){ toast('خطأ: '+e.message,'err'); }
+}
 async function resetSerial(id){
   if(!confirm('إعادة تعيين ربط السريال لهذا الراوتر؟')) return;
   try{ await api('/api/routers/'+id+'/reset-serial',{method:'POST',body:'{}'}); toast('تمت إعادة التعيين ✅'); load(); }
@@ -490,13 +495,14 @@ async function resetSerial(id){
 }
 
 function networkBody(prefix){
-  const g=id=>document.getElementById(prefix+id).value.trim();
+  const g=id=>{ const el=document.getElementById(prefix+id); return el?el.value.trim():''; };
   return {
     owner_name: g('owner'), owner_phone: g('phone'), owner_email: g('email'),
-    network_name: g('name'), network_number: g('number'),
-    hotspot_local_ip: g('ip'), hotspot_profile: g('profile')||'hsprof1',
+    network_name: g('name'),
+    hotspot_local_ip: g('ip') || '192.168.88.1',
+    hotspot_profile: g('profile') || 'hsprof1',
     hotspot_dns_name: g('domain') || 'wifiy.link',
-    subscription_months: parseInt(g('months'),10)||1,
+    subscription_months: 1,
   };
 }
 

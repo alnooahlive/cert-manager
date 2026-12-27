@@ -100,6 +100,39 @@ router.post('/:id/reset-serial', async (req, res) => {
   res.json({ ok: true });
 });
 
+// Add another router (serial) to the SAME network — shares config, domain, cert.
+router.post('/:id/add-serial', async (req, res) => {
+  const parent = await one('SELECT * FROM routers WHERE id=$1', [req.params.id]);
+  if (!parent) return res.status(404).json({ error: 'network not found' });
+
+  const serial = String(req.body?.serial || '').trim();
+  if (!serial) return res.status(400).json({ error: 'serial_number مطلوب' });
+
+  // Duplicate check
+  const dup = await one('SELECT id FROM routers WHERE serial_number=$1', [serial]);
+  if (dup) return res.status(409).json({ error: 'هذا السريال مسجّل مسبقاً' });
+
+  const rows = await query(
+    `INSERT INTO routers(customer_id,customer_name,phone,email,router_name,ros_major,hotspot_profile,hotspot_local_ip,hotspot_dns_name,subscription_months,network_name,network_number,status,renewal_enabled)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'active',true) RETURNING *`,
+    [parent.customer_id, parent.customer_name, parent.phone, parent.email,
+     parent.router_name, parent.ros_major, parent.hotspot_profile, parent.hotspot_local_ip,
+     parent.hotspot_dns_name, parent.subscription_months, parent.network_name, parent.network_number]
+  );
+  const r = rows[0];
+  await query('UPDATE routers SET serial_number=$1, serial_verified=true WHERE id=$2', [serial, r.id]);
+
+  const url_token = generateUrlToken();
+  const agent_user = 'agent_' + r.id.slice(0, 8);
+  const agent_secret = generateAgentSecret();
+  await query(
+    'INSERT INTO agent_credentials(router_id,url_token,agent_user,agent_secret,reveal_until) VALUES($1,$2,$3,$4,now()+interval \'24 hours\')',
+    [r.id, url_token, agent_user, agent_secret]
+  );
+
+  res.json({ router: r, agent: { url_token, agent_user, agent_secret }, serial });
+});
+
 router.get('/:id/agent', async (req, res) => {
   const cred = await one('SELECT url_token, agent_user, agent_secret, reveal_until FROM agent_credentials WHERE router_id=$1', [req.params.id]);
   if (!cred) return res.status(404).json({ error: 'not found' });
