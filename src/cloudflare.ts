@@ -81,7 +81,11 @@ export async function repairDns(domain: string, expectedIp?: string) {
   for (const r of recs) {
     const keepId = r.name === domain ? apex[0]?.id : wildcard[0]?.id;
     const isStrayA = r.type === 'A' && !names.includes(r.name);
-    const isStaleTxt = r.type === 'TXT' && String(r.name).includes('_acme-challenge');
+    // Only delete TXT records that are NOT part of an active issuance.
+  // Check if any issuance is in progress (issuing_at within last 10 min).
+  // Do NOT auto-delete TXT records here — they may belong to an active ACME
+  // issuance. ACME's own cleanupStaleTxt() handles stale challenges safely.
+  const isStaleTxt = false; // disabled for safety
     const isDuplicate = r.type === 'A' && names.includes(r.name) && r.id !== keepId;
     if (isStrayA || isStaleTxt || isDuplicate) {
       await cfRequest(`/zones/${CF_ZONE}/dns_records/${r.id}`, { method: 'DELETE' });

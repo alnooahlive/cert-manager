@@ -425,7 +425,7 @@ async function issueSharedCert(force){
   loadSharedCert(); routers.forEach(r=>loadCertStatus(r.id));
 }
 
-async function issueServerCert(id, force){ return issueSharedCert(force); }
+async function issueServerCert(id, force){ return issueSharedCert(false); }
 
 async function loadLogs(errorsOnly){
   const el=document.getElementById('logsBox'); if(!el) return;

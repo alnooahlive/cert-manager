@@ -16,15 +16,8 @@ router.get('/', async (_req, res) => {
   res.json(rows);
 });
 
-// Optional bulk action: move every router back to the apex domain.
-// Normal creation/edit no longer forces this — subdomains are allowed.
-router.post('/force-apex', async (_req, res) => {
-  const domain = BASE_DOMAIN;
-  await query("INSERT INTO settings(key,value) VALUES('main_domain',$1) ON CONFLICT (key) DO UPDATE SET value=$1", [domain]);
-  const result = await query('UPDATE routers SET hotspot_dns_name=$1 WHERE hotspot_dns_name IS DISTINCT FROM $1', [domain]);
-  const shared = await getSharedCertStatus();
-  res.json({ ok: true, domain, renamed: result.length, sharedCertificateVersion: shared.version });
-});
+// REMOVED: bulk force-apex would overwrite subdomain choices.
+// Subdomains are now first-class; use per-router edit instead.
 
 router.post('/', validate(schemas.networkCreate), async (req, res) => {
   const b = req.body; // Already validated
