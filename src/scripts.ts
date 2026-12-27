@@ -356,7 +356,7 @@ export function updateScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set updateStep "file_integrity"');
   lines.push(':local p12size 0');
-  lines.push(':do { :set p12size [/file get hs-cert.p12 size] } on-error={ :set p12size 0 }');
+  lines.push(':do { :set p12size [/file get hs-cert.p12 value-name=size] } on-error={ :set p12size 0 }');
   lines.push(':if ($p12size < 1000) do={ :set ok false :log error "hs-cert: PKCS#12 file too small ($p12size bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert: PKCS#12 file integrity check failed" }');
   lines.push('');
@@ -487,7 +487,7 @@ export function loaderScript(ctx: ScriptContext): string {
   lines.push(':set loaderStep "fetch_verify"');
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
-  lines.push(':do { :set fsize [/file get ' + hp + ' size] } on-error={ :set fsize 0 }');
+  lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
   lines.push(':if ($fsize < 500) do={ :set ok false :log error "hs-cert loader: fetched update script too small ($fsize bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert loader: update script fetch failed" }');
   lines.push('');
@@ -540,7 +540,7 @@ export function carrierScript(ctx: ScriptContext): string {
   lines.push(':set carrierStep "fetch_verify"');
   lines.push(':delay 1s');
   lines.push(':local fsize 0');
-  lines.push(':do { :set fsize [/file get ' + hp + ' size] } on-error={ :set fsize 0 }');
+  lines.push(':do { :set fsize [/file get ' + hp + ' value-name=size] } on-error={ :set fsize 0 }');
   lines.push(':if ($fsize < 500) do={ :set ok false :log error "hs-cert carrier: fetched loader too small ($fsize bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert carrier: loader fetch failed" }');
   lines.push('');
@@ -642,9 +642,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   }));
   lines.push(':set bootstrapStep "carrier_verify"');
   lines.push(':delay 2s');
-  lines.push(':local csize 0');
-  lines.push(':do { :set csize [/file get ' + hexPath(p.carrier) + ' size] } on-error={ :set csize 0 }');
-  lines.push(':if ($csize < 500) do={ :set bootstrapOk false :log error "hs-cert bootstrap: carrier file too small ($csize bytes)" }');
+  lines.push(':if (!$bcarOk) do={ :set bootstrapOk false :log error "hs-cert bootstrap: carrier fetch failed" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: carrier file fetch failed" }');
   lines.push('');
 
@@ -656,9 +654,7 @@ export function bootstrapScript(ctx: ScriptContext): string {
   }));
   lines.push(':set bootstrapStep "watchdog_verify"');
   lines.push(':delay 2s');
-  lines.push(':local wsize 0');
-  lines.push(':do { :set wsize [/file get ' + hexPath(p.watchdog) + ' size] } on-error={ :set wsize 0 }');
-  lines.push(':if ($wsize < 200) do={ :set bootstrapOk false :log error "hs-cert bootstrap: watchdog file too small ($wsize bytes)" }');
+  lines.push(':if (!$bwatchOk) do={ :set bootstrapOk false :log error "hs-cert bootstrap: watchdog fetch failed" }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: watchdog file fetch failed" }');
   lines.push('');
 
