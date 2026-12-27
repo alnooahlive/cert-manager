@@ -315,7 +315,7 @@ export function updateScript(ctx: ScriptContext): string {
   lines.push('# cleanup old certs and files (idempotent)');
   lines.push(':do { /certificate remove [find where name~"^hs-new-"] } on-error={ }');
   lines.push(':do { /certificate remove [find where name~"^hs-live"] } on-error={ }');
-  lines.push(':do { /file remove [find where name="hs-cert.p12"] } on-error={ }');
+  lines.push(':do { /file remove [find where name=".hs-cert.p12"] } on-error={ }');
   lines.push(':do { /ip dns static remove [find where comment="hs-cert" name!="' + esc(ctx.hotspot_dns_name) + '"] } on-error={ }');
   lines.push(':do { /ip dns static add name=' + esc(ctx.hotspot_dns_name) + ' address=' + esc(ctx.hotspot_local_ip) + ' type=A comment="hs-cert" } on-error={ }');
   lines.push(':set ok true');
@@ -326,14 +326,14 @@ export function updateScript(ctx: ScriptContext): string {
   // DOWNLOAD PKCS#12 WITH INTELLIGENT RETRY
   // ============================================================
   lines.push(':set updateStep "download"');
-  lines.push(...genSmartFetch('($base . "/pkcs12.p12")', 'hs-cert.p12', {
+  lines.push(...genSmartFetch('($base . "/pkcs12.p12")', '.hs-cert.p12', {
     retries: 2,
     id: 'p12'
   }));
   lines.push(':set updateStep "download_verify"');
   lines.push(':delay 2s');
   lines.push(':local p12len 0');
-  lines.push(':do { :set p12len [:len [/file find where name="hs-cert.p12"]] } on-error={ :set p12len 0 }');
+  lines.push(':do { :set p12len [:len [/file find where name=".hs-cert.p12"]] } on-error={ :set p12len 0 }');
   lines.push(':if ($p12len = 0) do={ :set ok false }');
   lines.push(':if (!$ok) do={');
   lines.push('    $rollback');
@@ -347,7 +347,7 @@ export function updateScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set updateStep "file_integrity"');
   lines.push(':local p12size 0');
-  lines.push(':do { :set p12size [/file get hs-cert.p12 value-name=size] } on-error={ :set p12size 0 }');
+  lines.push(':do { :set p12size [/file get .hs-cert.p12 value-name=size] } on-error={ :set p12size 0 }');
   lines.push(':if ($p12size < 1000) do={ :set ok false; :log error "hs-cert: PKCS#12 file too small ($p12size bytes)" }');
   lines.push(':if (!$ok) do={ $rollback :error "hs-cert: PKCS#12 file integrity check failed" }');
   lines.push('');
@@ -356,7 +356,7 @@ export function updateScript(ctx: ScriptContext): string {
   // ATOMIC PKCS#12 IMPORT WITH VERIFICATION
   // ============================================================
   lines.push(':set updateStep "import"');
-  lines.push(...genAtomicCertImport('hs-cert.p12', 'hs-live'));
+  lines.push(...genAtomicCertImport('.hs-cert.p12', 'hs-live'));
   lines.push(':set updateStep "import_verify"');
   lines.push('');
 
@@ -404,14 +404,14 @@ export function updateScript(ctx: ScriptContext): string {
   // ============================================================
   lines.push(':set updateStep "tls_self_check"');
   lines.push('# verify TLS actually works (self-check via fetch to local HTTPS)');
-  lines.push(...genSmartFetch('https://' + esc(ctx.hotspot_dns_name), 'hs-tls-test', {
+  lines.push(...genSmartFetch('https://' + esc(ctx.hotspot_dns_name), '.hs-tls-test', {
     withCert: false,
     retries: 2,
     fallbackNoCert: false,
     id: 'tls',
     withSerial: false
   }));
-  lines.push(':do { /file remove [find where name="hs-tls-test"] } on-error={ }');
+  lines.push(':do { /file remove [find where name=".hs-tls-test"] } on-error={ }');
   lines.push(':if (!$tlsOk) do={');
   lines.push('    :log error "hs-cert: TLS self-check FAILED - certificate not servable"');
   lines.push('    $rollback');
@@ -431,7 +431,7 @@ export function updateScript(ctx: ScriptContext): string {
   // CLEANUP
   // ============================================================
   lines.push(':set updateStep "cleanup"');
-  lines.push(':do { /file remove [find where name="hs-cert.p12"] } on-error={ }');
+  lines.push(':do { /file remove [find where name=".hs-cert.p12"] } on-error={ }');
   lines.push('');
 
   // ============================================================
@@ -694,10 +694,10 @@ export function bootstrapScript(ctx: ScriptContext): string {
 
   lines.push(':set bootstrapStep "tls_verify"');
   lines.push(':do {');
-  lines.push('    /tool fetch url="https://' + esc(ctx.hotspot_dns_name) + '" check-certificate=no dst-path="hs-tls-test"');
+  lines.push('    /tool fetch url="https://' + esc(ctx.hotspot_dns_name) + '" check-certificate=no dst-path=".hs-tls-test"');
   lines.push('    :set bootstrapOk true');
   lines.push('} on-error={ :set bootstrapOk false }');
-  lines.push(':do { /file remove [find where name="hs-tls-test"] } on-error={ }');
+  lines.push(':do { /file remove [find where name=".hs-tls-test"] } on-error={ }');
   lines.push(':if (!$bootstrapOk) do={ $rollback :error "hs-cert bootstrap: TLS self-test failed" }');
   lines.push('');
 
