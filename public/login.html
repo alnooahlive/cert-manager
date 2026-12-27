@@ -30,12 +30,14 @@
   <div class="card">
     <div class="logo"><div class="dot">SSL</div><div><h1 style="margin:0;font-size:20px">مدير الشهادات</h1><p style="margin:0;color:var(--muted);font-size:12px">Mikrotik Hotspot</p></div></div>
     <p class="sub">تسجيل الدخول إلى لوحة التحكم</p>
+    <form id="loginForm" onsubmit="login(); return false;">
     <label>البريد الإلكتروني (اسم المستخدم)</label>
     <input id="email" type="email" autocomplete="username" />
     <label>كلمة المرور</label>
     <input id="password" type="password" autocomplete="current-password" />
     <label class="remember"><input id="remember" type="checkbox" /> تذكرني (30 يوم)</label>
-    <button onclick="login()">تسجيل الدخول</button>
+    <button type="submit">تسجيل الدخول</button>
+    </form>
     <div class="err" id="err"></div>
   </div>
 <script>
@@ -45,12 +47,12 @@ async function login(){
   const password=document.getElementById('password').value;
   const remember=document.getElementById('remember').checked;
   try{
-    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,remember}),credentials:'include'});
+    const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,remember})});
     const d=await r.json();
     if(!r.ok){ err.textContent=d.error||'بيانات الدخول غير صحيحة'; return; }
     localStorage.setItem('token',d.token);
-    location.href='/dashboard';
-  }catch(e){ err.textContent='تعذر الاتصال بالخادم'; }
+    window.location.href='/dashboard';
+  }catch(e){ err.textContent='تعذر الاتصال: '+e.message; console.error(e); }
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Enter') login(); });
 </script>
